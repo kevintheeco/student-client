@@ -93,3 +93,15 @@ test("isSceneScript: 구조 위반 거부 (steps 41개·view 누락)", () => {
   assert.ok(!isSceneScript({view:{x:[0,1],y:[0,1]},steps:Array.from({length:41},()=>({type:"axes"}))}));
   assert.ok(!isSceneScript({steps:[{type:"axes"}]}));
 });
+
+test("circle: 중심·반지름·접선 출발점 검증 (내부 점은 접선이 없으므로 거부)", () => {
+  const ok={version:1,view:{x:[-11,11],y:[-18,6],equal:true},steps:[
+    {type:"circle",center:[0,-7.79],r:9,show:["center"],tangentsFrom:[6.08,2.6]},
+    {type:"circle",r:3}]};
+  assert.deepEqual(validateScript(ok).errors, []);
+  const bad={version:1,view:{x:[-5,5],y:[-5,5]},steps:[
+    {type:"circle",center:[0,0],r:5,tangentsFrom:[1,1]},   // 원 내부 → 접선 없음
+    {type:"circle",r:-2},                                   // 반지름 음수
+    {type:"circle",r:2,center:[0]}]};                       // center 형식 오류
+  assert.equal(validateScript(bad).errors.length, 3);
+});

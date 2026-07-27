@@ -133,10 +133,33 @@ function parabolaPoints(p,yMax,n=100){
   for(let i=0;i<=n;i++){const t=-yMax+2*yMax*i/n;pts.push([t*t/(4*p),t]);}
   return pts;
 }
+// 원 (x−cx)²+(y−cy)²=r² — 중심 이동 지원(이차곡선과 달리 원점 고정이 아님)
+function circlePoints(cx,cy,r,n=120){
+  const pts=[];
+  for(let i=0;i<=n;i++){const t=2*Math.PI*i/n;pts.push([cx+r*Math.cos(t),cy+r*Math.sin(t)]);}
+  return pts;
+}
+
+// 원 밖의 점 P에서 그은 두 접선의 접점 [[x,y],[x,y]] — 접점 좌표 하드코딩 금지(§8)
+// P가 원 안이면 접선이 없으므로 [], 원 위면 P 자신(중근) 하나.
+function tangentPointsFrom(cx,cy,r,px,py){
+  const dx=px-cx,dy=py-cy,d2=dx*dx+dy*dy,d=Math.sqrt(d2);
+  if(!(r>0)||!Number.isFinite(d))return[];
+  if(d<r-1e-9)return[];                       // 내부 점 — 접선 없음
+  if(Math.abs(d-r)<1e-9)return[[px,py]];      // 원 위 — 접점은 자기 자신
+  const th=Math.atan2(dy,dx),al=Math.acos(Math.min(1,Math.max(-1,r/d)));
+  return[th+al,th-al].map((a)=>[cx+r*Math.cos(a),cy+r*Math.sin(a)]);
+}
+// P에서 원까지의 접선 길이 √(d²−r²) — 접점을 안 구해도 되는 경우용
+function tangentLengthFrom(cx,cy,r,px,py){
+  const d2=(px-cx)*(px-cx)+(py-cy)*(py-cy)-r*r;
+  return d2>0?Math.sqrt(d2):0;
+}
 
 export {
   safeFn, findRoots, findIntersections, d1, d2,
   findExtrema, findInflections, xIntercepts, yIntercept,
   conicFoci, projectFoot,
   ellipsePoints, hyperbolaPoints, parabolaPoints,
+  circlePoints, tangentPointsFrom, tangentLengthFrom,
 };

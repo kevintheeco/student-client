@@ -8,6 +8,7 @@ import { tryCompileExpr } from "./exprparser.js";
 import {
   findIntersections, findExtrema, findInflections, xIntercepts, yIntercept,
   d1, conicFoci, ellipsePoints, hyperbolaPoints, parabolaPoints, safeFn,
+  circlePoints, tangentPointsFrom,
 } from "./mathcore.js";
 import { placeLabel, estimateLabelBox } from "./placeLabel.js";
 import {
@@ -19,10 +20,17 @@ const { useState, useEffect, useMemo, useRef } = React;
 
 /* ── 좌표 매핑: 수학 좌표 → 보드 픽셀 (y 반전) ── */
 const BOARD_W=520, BOARD_PAD=16;
+// view.equal:true — x·y 축척을 같게 강제(원이 원으로, 직각이 직각으로 보여야 하는 도형용).
+// 이때만 높이 상한을 풀어 준다. 미지정 씬은 기존 220~420 clamp 그대로 — 동작 불변.
+const BOARD_H_MAX=760;
 function makeMapping(view, W=BOARD_W){
   const [x0,x1]=view.x, [y0,y1]=view.y;
-  const H=Math.max(220, Math.min(420, Math.round(W*(y1-y0)/(x1-x0))));
-  const sx=(W-2*BOARD_PAD)/(x1-x0), sy=(H-2*BOARD_PAD)/(y1-y0);
+  const raw=W*(y1-y0)/(x1-x0);
+  const H=view.equal
+    ?Math.max(220, Math.min(BOARD_H_MAX, Math.round(raw+2*BOARD_PAD)))
+    :Math.max(220, Math.min(420, Math.round(raw)));
+  const sx=(W-2*BOARD_PAD)/(x1-x0);
+  const sy=view.equal?sx:(H-2*BOARD_PAD)/(y1-y0);
   const toPx=(x,y)=>[BOARD_PAD+(x-x0)*sx, BOARD_PAD+(y1-y)*sy];
   return { toPx, W, H, sx, sy, unit:sx, view };
 }
@@ -92,13 +100,26 @@ function compileScript(script, theme){
     let dur=TIMING.cardFade;
     switch(s.type){
       case "axes":{
-        items.push({step:i,zone:"svg",kind:"axes",ticks:s.ticks??1});
+        const tk=s.ticks??1;
+        items.push({step:i,zone:"svg",kind:"axes",ticks:tk});
         // 축 자체를 장애물로 (라벨이 축과 겹치지 않게)
+        const axY=Math.min(Math.max(0,vy0),vy1), axX=Math.min(Math.max(0,vx0),vx1);
         for(let k=0;k<=40;k++){
-          const x=vx0+(vx1-vx0)*k/40;obstacles.push(m.toPx(x,Math.min(Math.max(0,vy0),vy1)));
+          const x=vx0+(vx1-vx0)*k/40;obstacles.push(m.toPx(x,axY));
         }
         for(let k=0;k<=30;k++){
-          const y=vy0+(vy1-vy0)*k/30;obstacles.push(m.toPx(Math.min(Math.max(0,vx0),vx1),y));
+          const y=vy0+(vy1-vy0)*k/30;obstacles.push(m.toPx(axX,y));
+        }
+        // 눈금 숫자가 놓일 자리도 장애물로 — 안 그러면 점 라벨이 눈금 위에 겹쳐 앉는다(Axis와 위치 동일)
+        if(tk>0){
+          for(let t=Math.ceil(vx0/tk)*tk;t<=vx1;t+=tk){
+            if(Math.abs(t)<1e-9)continue;
+            const p=m.toPx(t,axY);obstacles.push([p[0],p[1]+10],[p[0],p[1]+14]);
+          }
+          for(let t=Math.ceil(vy0/tk)*tk;t<=vy1;t+=tk){
+            if(Math.abs(t)<1e-9)continue;
+            const p=m.toPx(axX,t);obstacles.push([p[0]-7,p[1]],[p[0]-14,p[1]]);
+          }
         }
         dur=TIMING.drawOn;break;
       }
@@ -181,7 +202,8 @@ function compileScript(script, theme){
         const n=120,poly=[];
         for(let k=0;k<=n;k++){const x=r0+(r1-r0)*k/n;poly.push([x,safeFn(A.f)(x)]);}
         for(let k=n;k>=0;k--){const x=r0+(r1-r0)*k/n;poly.push([x,safeFn(fb)(x)]);}
-        items.push({step:i,zone:"svg",kind:"area",pts:toPxPts(poly),color:color(s.color)||accent,opacity:s.opacity??0.3});
+        // color(undefined)는 chalk(먹색)라 ||accent가 절대 안 걸렸다 — 색 미지정 넓이는 accent가 맞다
+        items.push({step:i,zone:"svg",kind:"area",pts:toPxPts(poly),color:s.color?color(s.color):accent,opacity:s.opacity??0.3});
         break;
       }
       case "point":{
@@ -254,6 +276,39 @@ function compileScript(script, theme){
         if(show.includes("vertices")){
           if(s.kind==="parabola")addPoint(i,[0,0],null,t.chalk);
           else for(const sign of[1,-1])addPoint(i,[sign*a,0],null,t.chalk);
+        }
+        break;
+      }
+      case "circle":{   // 원 — 이차곡선과 달리 중심 이동 지원. 접점은 tangentsFrom으로 자동 계산(§8)
+        const c=Array.isArray(s.center)?s.center:[0,0], r=s.r;
+        if(!(r>0)){warn("circle: r>0 필요");break;}
+        const pts=toPxPts(circlePoints(c[0],c[1],r));
+        addObstacles(pts);
+        const L=polyLength(pts);
+        dur=L>LONG_CURVE_PX?TIMING.drawOnLong:TIMING.drawOn;
+        if(s.dash)items.push({step:i,zone:"svg",kind:"dash",pts,color:color(s.color)||accent,width:s.width??2,dash:"8 9"});
+        else items.push({step:i,zone:"svg",kind:"curve",pts,color:color(s.color)||accent,width:s.width??2.5,dur});
+        const show=s.show||[];
+        if(show.includes("center"))addPoint(i,c,s.centerLabel??null,t.point);
+        if(show.includes("radius")){   // 중심 → 원 위 한 점 (기본 오른쪽) 점선 + 길이 라벨
+          const ang=(s.radiusAt??0)*Math.PI/180;
+          const e=[c[0]+r*Math.cos(ang),c[1]+r*Math.sin(ang)];
+          const seg=[m.toPx(c[0],c[1]),m.toPx(e[0],e[1])];
+          items.push({step:i,zone:"svg",kind:"dash",pts:seg,color:t.muted,width:1.6,dash:"5 6"});
+          addSegObstacles(seg[0],seg[1]);
+          if(s.radiusLabel)addLabelNear(i,[(seg[0][0]+seg[1][0])/2,(seg[0][1]+seg[1][1])/2],s.radiusLabel,t.muted,12.5);
+        }
+        if(Array.isArray(s.tangentsFrom)){   // 외부 점 → 두 접선 + 접점 (좌표 계산은 mathcore가)
+          const P=s.tangentsFrom;
+          const T=tangentPointsFrom(c[0],c[1],r,P[0],P[1]);
+          if(!T.length)warn("circle: tangentsFrom이 원 내부 — 접선 없음");
+          for(const q of T){
+            const seg=[m.toPx(P[0],P[1]),m.toPx(q[0],q[1])];
+            items.push({step:i,zone:"svg",kind:"curve",pts:seg,color:color(s.tangentColor)||t.chalk,width:2.2,dur:TIMING.drawOn});
+            addSegObstacles(seg[0],seg[1]);
+            addPoint(i,q,null,t.point);
+          }
+          if(T.length)dur=TIMING.drawOn;
         }
         break;
       }

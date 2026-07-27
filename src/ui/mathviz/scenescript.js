@@ -17,7 +17,8 @@ function isSceneScript(o){
 // AI에게 주는 스키마 계약 (컴팩트 — 프롬프트에 그대로 삽입)
 const SCENE_SCHEMA_PROMPT=
 '장면 스크립트 JSON 스키마:\n'+
-'{"version":1,"theme":"algebra|geometry|sequence","view":{"x":[x0,x1],"y":[y0,y1]},"steps":[…]}\n'+
+'{"version":1,"theme":"algebra|geometry|sequence","view":{"x":[x0,x1],"y":[y0,y1],"equal":true여부},"steps":[…]}\n'+
+'view.equal:true — 가로·세로 축척을 같게(원이 원으로, 직각이 직각으로 보여야 하는 도형은 반드시)\n'+
 'step 종류(이것만 사용):\n'+
 '{"type":"axes","ticks":1}\n'+
 '{"type":"plot","id":"f","expr":"exp(x)-2","domain":[a,b],"color":"accent|chalk"}\n'+
@@ -30,9 +31,10 @@ const SCENE_SCHEMA_PROMPT=
 '{"type":"vector","from":[x,y],"to":[x,y],"label":"\\\\vec{a}","color":"accent|chalk|point"} — 벡터·투영 다이어그램은 반드시 이걸로(화살촉 자동)\n'+
 '{"type":"angle","at":[꼭짓점],"from":[한 방향 위 점],"to":[다른 방향 위 점],"label":"θ"} — 각 표시 호 자동\n'+
 '{"type":"conic","kind":"ellipse|hyperbola|parabola","a":수,"b":수,"p":수,"show":["asymptotes","foci","vertices"]}\n'+
+'{"type":"circle","center":[x,y],"r":수,"show":["center","radius"],"tangentsFrom":[x,y]} — 원은 중심 이동 가능. 외부 점에서 그은 접선·접점은 tangentsFrom이 자동 계산\n'+
 '{"type":"formula","tex":"결론 수식","box":true} {"type":"lines","tex":["유도1","결론"],"mutedExceptLast":true}\n'+
 '{"type":"chip","text":"용어"} {"type":"pill","text":"한 줄 요약"}\n'+
-'규칙: ① expr는 사칙·^·sin·cos·tan·exp·log·ln·sqrt·abs·pi·e·x만 ② 교점·절편·극점·변곡점·초점 좌표를 직접 쓰지 말고 intercepts/intersections/extrema/inflections/conic 스텝으로 자동 계산시켜라 ③ plot의 domain은 정의역 안으로(log 등) ④ lines는 6줄 이하 ⑤ tex 안 백슬래시는 \\\\로 이스케이프 ⑥ 라벨에 유니코드 조합문자(b⃗의 ⃗ 등) 금지 — 벡터는 \\\\vec{b}로 쓰면 렌더러가 처리 ⑦ 축이 필요 없는 도형(벡터 다이어그램 등)은 axes 스텝을 생략해도 된다(view는 도형이 다 들어가게).';
+'규칙: ① expr는 사칙·^·sin·cos·tan·exp·log·ln·sqrt·abs·pi·e·x만 ② 교점·절편·극점·변곡점·초점·접점 좌표를 직접 쓰지 말고 intercepts/intersections/extrema/inflections/conic/circle의 tangentsFrom 스텝으로 자동 계산시켜라 ③ plot의 domain은 정의역 안으로(log 등) ④ lines는 6줄 이하 ⑤ tex 안 백슬래시는 \\\\로 이스케이프 ⑥ 라벨에 유니코드 조합문자(b⃗의 ⃗ 등) 금지 — 벡터는 \\\\vec{b}로 쓰면 렌더러가 처리 ⑦ 축이 필요 없는 도형(벡터 다이어그램 등)은 axes 스텝을 생략해도 된다(view는 도형이 다 들어가게).';
 
 // ── 관대한 JSON 파스: AI가 자주 내는 사소한 위반(트레일링 콤마·스마트따옴표·주석) 복구 ──
 function _tolerantJson(s){
@@ -57,7 +59,7 @@ function parseSceneBlock(seg){
 /* ── 정밀 검증: 렌더 가능성까지 검사 (expr 컴파일·plot id 참조·정의역 수치 샘플·교점 수) ──
    AI 산출물의 저장 관문(벡터로 변환·recognizeAI)과 백테스트가 사용. {ok, errors[]} */
 const STEP_TYPES=new Set(["axes","plot","asymptote","intercepts","intersections","extrema",
-  "inflections","tangent","area","point","guide","segment","vector","angle","conic","formula","lines","chip","pill"]);
+  "inflections","tangent","area","point","guide","segment","vector","angle","conic","circle","formula","lines","chip","pill"]);
 function validateScript(script){
   const errors=[];
   if(!isSceneScript(script)){
@@ -131,6 +133,19 @@ function validateScript(script){
         else if(s.kind==="parabola"){if(!finiteN(s.p)||s.p===0)err(i,"parabola는 p≠0");}
         else err(i,"kind는 ellipse|hyperbola|parabola");
         break;
+      case "circle":{
+        if(!finiteN(s.r)||s.r<=0)err(i,"r은 양수");
+        if(s.center!=null&&!finitePair(s.center))err(i,"center는 [x,y]");
+        if(s.tangentsFrom!=null){
+          if(!finitePair(s.tangentsFrom))err(i,"tangentsFrom은 [x,y]");
+          else{
+            const c=finitePair(s.center)?s.center:[0,0];
+            const d=Math.hypot(s.tangentsFrom[0]-c[0],s.tangentsFrom[1]-c[1]);
+            if(finiteN(s.r)&&d<s.r-1e-9)err(i,"tangentsFrom이 원 내부 — 접선이 존재하지 않음");
+          }
+        }
+        break;
+      }
       case "formula":
         if(typeof s.tex!=="string"||!s.tex.trim())err(i,"tex 필요");
         break;

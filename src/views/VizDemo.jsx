@@ -112,11 +112,131 @@ const DEMO_DOT={
   ],
 };
 
+/* ═══ 기출·교과 풀이 시안 ═══
+   위 ①~④가 "엔진이 무엇을 그릴 수 있나"라면, 아래는 "실제 시험문제 한 개를 끝까지 풀어내나".
+   좌표는 여전히 안 적는다 — 초점·극점·접점은 전부 스텝이 계산한다. */
+
+/* ⑦ 수능 미적분 30번 — 역함수 조건 g(2x)=2f(x), ∫₁⁸xf'(x)dx
+   f는 조건만으로 하나로 정해지지 않는다. 그래서 곡선은 "조건을 만족하는 f의 한 예"이고,
+   네 점 (1,1)(2,2)(4,4)(8,8)을 지나며 구간마다 y=x의 위·아래가 바뀌는 구조는 정확하다.
+   (x·exp(−0.3·ln2·sin(π·log₂x)) — f(2ⁿ)=2ⁿ, 전 구간 증가를 수치 검증함) */
+const DEMO_CALC30={
+  version:1, theme:"algebra",
+  view:{ x:[-0.7,9.3], y:[-0.7,9.3], equal:true },
+  steps:[
+    { type:"axes", ticks:1 },
+    { type:"segment", from:[0,0], to:[9.1,9.1], color:"muted", dash:true, label:"y=x" },
+    { type:"plot", id:"f", expr:"x*exp(-0.207944*sin(pi*log(x)/0.693147))",
+      domain:[1,8.7], color:"accent" },
+    { type:"point", at:[1,1], label:"f(1)=1" },
+    { type:"lines", tex:["g(2x)=2f(x)","\\Leftrightarrow\\ f(2f(x))=2x"], mutedExceptLast:true },
+    { type:"chip", text:"역함수는 되돌리기 — g를 f로 넘긴다" },
+    { type:"point", at:[2,2], label:"f(2)=2" },
+    { type:"point", at:[4,4], label:"f(4)=4" },
+    { type:"point", at:[8,8], label:"f(8)=8" },
+    { type:"lines", tex:["x=1:\\ f(2f(1))=f(2)=2","x=2:\\ f(4)=4\\ \\Rightarrow\\ x=4:\\ f(8)=8"],
+      mutedExceptLast:true },
+    { type:"area", between:["f"], range:[1,2] },
+    { type:"area", between:["f"], range:[2,4] },
+    { type:"area", between:["f"], range:[4,8] },
+    { type:"lines", tex:["t=2f(x)\\ \\Rightarrow\\ \\int_2^4\\!f=4\\!\\int_1^2\\!xf'(x)dx=7",
+      "\\int_4^8\\!f=4\\!\\int_2^4\\!xf'(x)dx=20"], mutedExceptLast:true },
+    { type:"lines", tex:["\\int_1^8\\!f=\\tfrac54+7+20=\\tfrac{113}{4}"], mutedExceptLast:false },
+    { type:"formula", tex:"\\int_1^8\\!xf'(x)dx=\\Big[xf(x)\\Big]_1^8-\\int_1^8\\!f(x)dx=63-\\tfrac{113}{4}", box:true },
+    { type:"formula", tex:"=\\tfrac{139}{4}\\ \\Rightarrow\\ p+q=143", box:true },
+    { type:"pill", text:"f를 못 구해도 답은 나온다 — 넓이만 옮기면 된다" },
+  ],
+};
+
+/* ⑧ 수능 기하 26번 — 타원의 두 초점과 접원
+   A·B는 풀이가 확정한 점이지만, 두 접선과 접점은 tangentsFrom이 계산한다(테스트로 역검증). */
+const _A26=[Math.sqrt(37), 3*Math.sqrt(3)/2];      // 타원 위 제1사분면 점
+const _B26=[0, -4.5*Math.sqrt(3)];                 // 원 C의 중심 (y축 음수부)
+const DEMO_GEO26={
+  version:1, theme:"geometry",
+  view:{ x:[-10.6,10.6], y:[-17.6,5.6], equal:true },
+  steps:[
+    { type:"axes", ticks:4 },
+    { type:"conic", kind:"ellipse", a:8, b:4, show:["foci"] },
+    { type:"formula", tex:"\\frac{x^2}{64}+\\frac{y^2}{16}=1,\\quad c=\\sqrt{64-16}=4\\sqrt3", box:true },
+    { type:"point", at:_A26, label:"A" },
+    { type:"segment", from:_A26, to:[4*Math.sqrt(3),0], color:"chalk" },
+    { type:"segment", from:_A26, to:[-4*Math.sqrt(3),0], color:"chalk" },
+    { type:"lines", tex:["\\overline{AF}+\\overline{AF'}=2a=16"], mutedExceptLast:false },
+    { type:"chip", text:"타원의 정의" },
+    { type:"circle", center:_B26, r:9, tangentsFrom:_A26, show:["center"], centerLabel:"B" },
+    { type:"segment", from:[4*Math.sqrt(3),0], to:_B26, color:"chalk" },
+    { type:"segment", from:[-4*Math.sqrt(3),0], to:_B26, color:"chalk" },
+    { type:"segment", from:_A26, to:_B26, color:"fix", dash:true },
+    { type:"lines", tex:["\\square AFBF'=\\triangle ABF+\\triangle ABF'",
+      "=\\tfrac12 r\\,\\overline{AF}+\\tfrac12 r\\,\\overline{AF'}=\\tfrac12 r(\\overline{AF}+\\overline{AF'})"],
+      mutedExceptLast:true },
+    { type:"formula", tex:"8r=72\\ \\Rightarrow\\ r=9\\quad(\\text{정답 ②})", box:true },
+    { type:"pill", text:"대각선으로 갈라 반지름을 높이로 쓴다 — A의 위치는 필요 없다" },
+  ],
+};
+
+/* ⑨ 수학Ⅱ 대표 유형 — 삼차함수의 극값과 접선 (극점·접선 전부 자동) */
+const DEMO_CUBIC={
+  version:1, theme:"algebra",
+  view:{ x:[-2.8,3.1], y:[-4.2,4.6] },
+  steps:[
+    { type:"axes", ticks:1 },
+    { type:"plot", id:"f", expr:"x^3-3x", domain:[-2.4,2.5], color:"accent" },
+    { type:"extrema", of:"f" },
+    { type:"lines", tex:["f'(x)=3x^2-3=3(x+1)(x-1)","f'(x)=0\\ \\Rightarrow\\ x=\\pm1"],
+      mutedExceptLast:true },
+    // 기울기 9라 halfLen 기본값(1.4)이면 접선 양 끝이 뷰 밖으로 나가 통째로 사라진다
+    { type:"tangent", of:"f", at:2, halfLen:0.38 },
+    { type:"lines", tex:["f'(2)=9,\\ f(2)=2"], mutedExceptLast:false },
+    { type:"formula", tex:"y=9(x-2)+2=9x-16", box:true },
+    { type:"chip", text:"미분계수 = 접선의 기울기" },
+    { type:"pill", text:"극값은 f'=0에서, 접선은 그 점의 미분계수에서" },
+  ],
+};
+
+/* ⑩ 수학Ⅰ 대표 유형 — 삼각함수의 주기·최대·최소 (최댓값·최솟값 자동 검출) */
+const DEMO_TRIG={
+  version:1, theme:"sequence",
+  view:{ x:[-0.5,6.9], y:[-2.4,4.4] },
+  steps:[
+    { type:"axes", ticks:1 },
+    { type:"plot", id:"f", expr:"2sin(2x)+1", domain:[0,6.6], color:"accent" },
+    { type:"asymptote", axis:"h", at:1, label:"y=1 (중심선)" },
+    { type:"extrema", of:"f" },
+    { type:"lines", tex:["y=a\\sin(bx)+c\\ \\Rightarrow\\ a=2,\\ b=2,\\ c=1",
+      "\\text{주기}=\\tfrac{2\\pi}{|b|}=\\pi"], mutedExceptLast:true },
+    { type:"formula", tex:"\\text{최댓값}=c+|a|=3,\\quad \\text{최솟값}=c-|a|=-1", box:true },
+    { type:"chip", text:"진폭 2, 주기 π" },
+    { type:"pill", text:"a는 진폭, b는 주기, c는 위아래 이동" },
+  ],
+};
+
 const DEMOS=[
   { key:"tri",  name:"① 삼각형 넓이",     script:DEMO_TRIANGLE },
   { key:"log",  name:"② 지수·로그 점근선", script:DEMO_EXPLOG },
   { key:"hyp",  name:"③ 쌍곡선 초점",     script:DEMO_HYPERBOLA },
   { key:"dot",  name:"④ 벡터 내적(투영)", script:DEMO_DOT },
+];
+
+// 기출·교과 풀이 — 문제 한 개를 처음부터 답까지 (버튼 두 번째 줄)
+const SOLVES=[
+  { key:"c30", name:"미적분 30번",  badge:"수능 4점",
+    q:"실수 전체의 집합에서 증가하고 미분가능한 함수 $f(x)$가 $f(1)=1$, $\\int_1^2 f(x)dx=\\frac54$를 만족시킨다. "+
+      "$f(x)$의 역함수를 $g(x)$라 할 때, $x\\ge 1$인 모든 실수 $x$에 대하여 $g(2x)=2f(x)$이다. "+
+      "$\\int_1^8 xf'(x)dx=\\frac{q}{p}$일 때 $p+q$의 값은? (단, $p$와 $q$는 서로소인 자연수이다.)",
+    script:DEMO_CALC30 },
+  { key:"g26", name:"기하 26번",    badge:"수능 3점",
+    q:"두 초점이 $F$, $F'$인 타원 $\\frac{x^2}{64}+\\frac{y^2}{16}=1$ 위의 점 중 제1사분면에 있는 점 $A$가 있다. "+
+      "두 직선 $AF$, $AF'$에 동시에 접하고 중심이 $y$축 위에 있는 원 중 중심의 $y$좌표가 음수인 것을 $C$라 하자. "+
+      "원 $C$의 중심을 $B$라 할 때 사각형 $AFBF'$의 넓이가 $72$이다. 원 $C$의 반지름의 길이는?",
+    script:DEMO_GEO26 },
+  { key:"cub", name:"삼차함수 접선", badge:"수학Ⅱ",
+    q:"곡선 $y=x^3-3x$의 극값을 구하고, 이 곡선 위의 점 $(2,\\,2)$에서의 접선의 방정식을 구하시오.",
+    script:DEMO_CUBIC },
+  { key:"trg", name:"삼각함수 주기", badge:"수학Ⅰ",
+    q:"함수 $y=2\\sin 2x+1$의 주기와 최댓값·최솟값을 구하시오.",
+    script:DEMO_TRIG },
 ];
 
 function VizDemo(){
@@ -129,7 +249,8 @@ function VizDemo(){
     window.addEventListener("hashchange",f);
     return ()=>window.removeEventListener("hashchange",f);
   },[]);
-  const demo=DEMOS.find(d=>d.key===tab);
+  const demo=DEMOS.find(d=>d.key===tab)||SOLVES.find(d=>d.key===tab);
+  const solve=SOLVES.find(d=>d.key===tab);
   return (
     <div style={{maxWidth:640,margin:"0 auto",padding:"26px 16px 60px",
       display:"flex",flexDirection:"column",gap:16}}>
@@ -157,6 +278,22 @@ function VizDemo(){
             opacity:tab==="mt"?1:.55,fontWeight:tab==="mt"?700:400}}>
           ⑥ 해설 렌더
         </button>
+      </div>
+      <div style={{borderTop:"1px solid var(--line)",paddingTop:12,
+        display:"flex",flexDirection:"column",gap:8,alignItems:"center"}}>
+        <p style={{margin:0,fontSize:12,color:"var(--sub)"}}>
+          기출·교과 풀이 — 문제 하나를 처음부터 답까지
+        </p>
+        <div style={{display:"flex",gap:8,justifyContent:"center",flexWrap:"wrap"}}>
+          {SOLVES.map(d=>(
+            <button key={d.key} className="btn gho" onClick={()=>{setTab(d.key);setRunId(r=>r+1);}}
+              style={{fontSize:13,padding:"8px 14px",
+                opacity:tab===d.key?1:.55,fontWeight:tab===d.key?700:400}}>
+              {d.name}
+              <span style={{fontSize:10.5,marginLeft:6,opacity:.7}}>{d.badge}</span>
+            </button>
+          ))}
+        </div>
       </div>
       {tab!=="geo"&&(
         <div style={{display:"flex",gap:8,justifyContent:"center"}}>
@@ -186,6 +323,14 @@ function VizDemo(){
       {tab==="mt"&&(
         <div className="card" style={{padding:"16px 18px"}}>
           <MathText text={SAMPLE_EXPLANATION} tag="div"/>
+        </div>
+      )}
+      {solve&&(
+        <div className="card" style={{padding:"13px 15px",fontSize:13,lineHeight:1.65}}>
+          <div style={{fontSize:11.5,color:"var(--sub)",marginBottom:5,letterSpacing:".02em"}}>
+            문제 · {solve.badge}
+          </div>
+          <MathText text={solve.q} tag="div"/>
         </div>
       )}
       {tab!=="geo"&&tab!=="mt"&&demo&&(
