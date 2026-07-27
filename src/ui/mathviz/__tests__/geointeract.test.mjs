@@ -113,3 +113,54 @@ test("compare: 높이 누락 → missing, 그리면 correct로 이동", () => {
   const fail=compare({ok:false});
   assert.equal(fail.missing[0].kind, "shape");
 });
+
+/* ── 손으로 그린 함수 그래프 인식 근거 (대표 지시 2026-07-27:
+   학생이 삼차·이차를 겹쳐 그리면 그걸 읽어 다시 구성해야 한다) ── */
+import { curveFeatures } from "../../../core/geointeract.js";
+// 수학 좌표 → 화면 픽셀(y 아래로 증가). 손떨림 ±1.5px
+const graph=(f,x0,x1,{n=70,ox=400,oy=320,s=55}={})=>
+  Array.from({length:n+1},(_,i)=>{
+    const x=x0+(x1-x0)*i/n, wob=((i*7)%5-2)*0.7;
+    return [ox+x*s+wob, oy-f(x)*s+wob];
+  });
+
+test("곡선 특징: 삼차는 극값 2개(극대→극소)·변곡 있음", () => {
+  const f=curveFeatures(graph(x=>x**3-3*x, -2.2, 2.2));
+  assert.equal(f.turns.length, 2);
+  assert.equal(f.turns[0].kind, "max");     // x=−1에서 극대
+  assert.equal(f.turns[1].kind, "min");     // x=+1에서 극소
+  assert.ok(f.monotoneX);                   // x는 한 방향 — y=f(x) 그래프
+  assert.ok(f.bendChanges>=1);              // 변곡 존재
+  assert.equal(f.axis, null);
+});
+
+test("곡선 특징: 이차는 극값 1개, 아래로 볼록이면 극소", () => {
+  const f=curveFeatures(graph(x=>x*x-2, -2.4, 2.4));
+  assert.equal(f.turns.length, 1);
+  assert.equal(f.turns[0].kind, "min");
+  assert.ok(f.monotoneX);
+});
+
+test("곡선 특징: 위로 볼록한 이차는 극대 1개", () => {
+  const f=curveFeatures(graph(x=>3-x*x, -2.4, 2.4));
+  assert.equal(f.turns.length, 1);
+  assert.equal(f.turns[0].kind, "max");
+});
+
+test("곡선 특징: 직선은 극값 0개 / 축은 h·v로 잡힌다", () => {
+  const line=curveFeatures(graph(x=>2*x, -2, 2));
+  assert.equal(line.turns.length, 0);
+  assert.equal(line.axis, null);            // 기울어진 직선은 축이 아니다
+  const xAxis=curveFeatures(Array.from({length:40},(_,i)=>[100+i*10,320]));
+  assert.equal(xAxis.axis, "h");
+  const yAxis=curveFeatures(Array.from({length:40},(_,i)=>[400,60+i*10]));
+  assert.equal(yAxis.axis, "v");
+});
+
+test("삼차+이차를 함께 그려도 획별로 따로 읽힌다", () => {
+  const cubic=graph(x=>x**3-3*x, -2.2, 2.2);
+  const quad=graph(x=>x*x-2, -2.4, 2.4);
+  const [a,b]=[cubic,quad].map(curveFeatures);
+  assert.equal(a.turns.length, 2);          // 삼차
+  assert.equal(b.turns.length, 1);          // 이차
+});

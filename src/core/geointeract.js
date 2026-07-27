@@ -251,19 +251,63 @@ function compare(model, requirements){
 /* ── 2차 인식: AI 비전 (§4-1-2) ──
    스트로크를 RDP로 요약한 지오메트리 텍스트 + (선택) 렌더 이미지로 AI에 보내
    장면 스크립트 JSON을 받는다. 실패·형식 불일치면 null — 호출부는 규칙 기반으로 폴백. */
+/* 획 하나의 모양 특징 — 함수 그래프 복원용(대표 지시 2026-07-27: 학생이 그린
+   삼차·이차 그래프를 읽어 다시 구성해야 한다). 좌표는 화면 픽셀(y가 아래로 증가)이라
+   극값은 수학 좌표 기준으로 뒤집어 적는다. 극값 0개=단조 / 1개=이차꼴 / 2개=삼차꼴. */
+function curveFeatures(s){
+  const p=rdp(s,4);
+  if(p.length<2)return null;   // 직선은 2점으로 줄어든다 — 축 판별에 꼭 필요하니 버리면 안 된다
+  const xs=p.map(q=>q[0]), ys=p.map(q=>q[1]);
+  const bbox=[Math.round(Math.min(...xs)),Math.round(Math.min(...ys)),
+              Math.round(Math.max(...xs)),Math.round(Math.max(...ys))];
+  const w=bbox[2]-bbox[0], h=bbox[3]-bbox[1];
+  let axis=null;                                   // 축 후보: 곧으면서 거의 수평/수직
+  if(isStraight(s)){
+    if(h<=Math.max(6,w*0.08))axis="h";
+    else if(w<=Math.max(6,h*0.08))axis="v";
+  }
+  let inc=0,dec=0;                                 // x가 한 방향이면 y=f(x) 그래프로 볼 수 있다
+  for(let i=1;i<p.length;i++){const d=p[i][0]-p[i-1][0];if(d>1)inc++;else if(d<-1)dec++;}
+  const monotoneX=(inc===0||dec===0)&&(inc+dec)>0;
+  const turns=[];                                  // 극값 후보: y 진행 방향이 바뀌는 지점
+  const minStep=Math.max(3,h*0.06);
+  let dir=0,lastIdx=0;
+  for(let i=1;i<p.length;i++){
+    const dy=p[i][1]-p[lastIdx][1];
+    if(Math.abs(dy)<minStep)continue;
+    const nd=dy>0?1:-1;
+    // 픽셀에서 아래로 가다 위로 꺾임 = 수학 극소
+    if(dir!==0&&nd!==dir)turns.push({at:[Math.round(p[lastIdx][0]),Math.round(p[lastIdx][1])],kind:dir>0?"min":"max"});
+    dir=nd;lastIdx=i;
+  }
+  let bend=0,prevSign=0;                           // 변곡 후보: 굽는 방향이 바뀐 횟수
+  for(let i=1;i<p.length-1;i++){
+    const cr=(p[i][0]-p[i-1][0])*(p[i+1][1]-p[i][1])-(p[i][1]-p[i-1][1])*(p[i+1][0]-p[i][0]);
+    if(Math.abs(cr)<1)continue;
+    const sg=cr>0?1:-1;
+    if(prevSign&&sg!==prevSign)bend++;
+    prevSign=sg;
+  }
+  return {bbox,axis,monotoneX,turns,bendChanges:bend};
+}
+
 function strokeSummary(strokes){
   const all=strokes.flat();
   const h=hull(all).map(p=>[Math.round(p[0]),Math.round(p[1])]);
   const {area}=h.length>=3?bestTriangle(h):{area:0};
+  const feats=strokes.map(curveFeatures);
   return JSON.stringify({
     strokeCount:strokes.length,
-    strokes:strokes.map(s=>({
+    strokes:strokes.map((s,i)=>({
       points:s.length,
       simplified:rdp(s,6).map(p=>[Math.round(p[0]),Math.round(p[1])]),
       straight:isStraight(s),
+      ...(feats[i]||{}),
     })),
     convexHull:h,
     maxTriangleArea:Math.round(area||0),
+    // 축으로 보이는 획이 있으면 원점·눈금을 잡을 근거가 된다(없으면 -1)
+    axes:{h:feats.findIndex(f=>f&&f.axis==="h"),v:feats.findIndex(f=>f&&f.axis==="v")},
   });
 }
 
@@ -271,13 +315,21 @@ async function recognizeAI(strokes, pngBase64, opts={}, signal){
   const { callAI }=await import("./ai.js");   // 동적 import — 순수 함수 경로와 분리
   const sys="너는 학생이 손으로 그린 수학 그림(그래프·도형)을 벡터 장면 스크립트로 재구성하는 도구야. "+
     "지오메트리 요약의 좌표(픽셀, y는 아래로 증가)를 근거로 하되 손떨림은 정규화하고, 실제로 그려진 요소만 옮겨. "+
-    "view는 그림 전체가 들어가게 잡아. 반드시 JSON만 출력해(코드블록·설명 금지).\n"+SCENE_SCHEMA_PROMPT;
+    "view는 그림 전체가 들어가게 잡아. 반드시 JSON만 출력해(코드블록·설명 금지).\n"+
+    "[함수 그래프를 그린 경우 — 순서대로]\n"+
+    "① 요약의 axes에서 가로축(h)·세로축(v) 획을 먼저 찾아 두 축이 만나는 곳을 원점으로 잡고, 눈금 한 칸의 픽셀 크기를 정해라. "+
+    "축을 안 그렸으면 그림이 자연스럽게 담기도록 view를 정하고 그 기준으로 좌표를 환산해라.\n"+
+    "② 곡선 획은 반드시 plot의 expr로 복원해라(점열을 segment로 흉내 내지 마라). "+
+    "차수는 극값 개수로 판단한다 — turns 0개=단조(일차 등) / 1개=이차 / 2개=삼차. bendChanges가 1 이상이면 변곡이 있는 삼차 이상이다.\n"+
+    "③ 극값의 위치·y값과 x축을 지나는 지점이 학생 그림과 최대한 맞도록 계수를 정해라. 정확히 안 맞으면 모양(극값 개수·오목볼록·절편 부호)이 같은 쪽을 택해라.\n"+
+    "④ 곡선이 둘 이상이면 각각 다른 id를 주고, 교점 좌표는 직접 쓰지 말고 intersections 스텝으로 계산시켜라.\n"+
+    "⑤ 학생이 실제로 안 그린 축·눈금·라벨을 지어내 넣지 마라.\n"+SCENE_SCHEMA_PROMPT;
   const blocks=[];
   if(pngBase64)blocks.push({type:"image",source:{type:"base64",media_type:"image/png",data:pngBase64}});
   blocks.push({type:"text",text:"[스트로크 지오메트리 요약]\n"+strokeSummary(strokes)+
     "\n\n학생이 그린 도형을 장면 스크립트 JSON으로 재구성해."+(opts.hint?"\n[문항 맥락] "+opts.hint:"")});
   try{
-    const r=await callAI(sys,blocks,true,{maxTok:1600},signal);
+    const r=await callAI(sys,blocks,true,{maxTok:2600},signal);   // 곡선 여러 개 + plot 식 복원은 1600으로 잘렸다
     return validateScript(r).ok?r:null;
   }catch(e){
     if(e&&e.name!=="AbortError")console.warn("[geointeract] AI 인식 실패 — 규칙 기반 폴백",e);
@@ -287,6 +339,6 @@ async function recognizeAI(strokes, pngBase64, opts={}, signal){
 
 export {
   dist, distToLine, rdp, hull, bestTriangle, bestQuad, isStraight,
-  normalizeStrokes, recognize, recognizeQuad, fitCircle, recognizeCircle, compare,
+  normalizeStrokes, recognize, recognizeQuad, fitCircle, recognizeCircle, compare, curveFeatures,
   triangleCoverage, polygonCoverage, strokeSummary, recognizeAI,
 };
