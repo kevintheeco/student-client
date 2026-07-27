@@ -271,13 +271,19 @@ function curveFeatures(s){
   const monotoneX=(inc===0||dec===0)&&(inc+dec)>0;
   const turns=[];                                  // 극값 후보: y 진행 방향이 바뀌는 지점
   const minStep=Math.max(3,h*0.06);
-  let dir=0,lastIdx=0;
+  let dir=0,lastIdx=0,segStart=0;
   for(let i=1;i<p.length;i++){
     const dy=p[i][1]-p[lastIdx][1];
     if(Math.abs(dy)<minStep)continue;
     const nd=dy>0?1:-1;
-    // 픽셀에서 아래로 가다 위로 꺾임 = 수학 극소
-    if(dir!==0&&nd!==dir)turns.push({at:[Math.round(p[lastIdx][0]),Math.round(p[lastIdx][1])],kind:dir>0?"min":"max"});
+    if(dir!==0&&nd!==dir){
+      // 전환이 감지된 지점이 아니라 구간의 실제 꼭짓점을 보고한다(단순화 때문에 한 칸씩 밀렸다)
+      let b=segStart;
+      for(let k=segStart;k<=i;k++)if(dir>0?p[k][1]>p[b][1]:p[k][1]<p[b][1])b=k;
+      // 픽셀에서 아래로 가다 위로 꺾임 = 수학 극소
+      turns.push({at:[Math.round(p[b][0]),Math.round(p[b][1])],kind:dir>0?"min":"max"});
+      segStart=b;
+    }
     dir=nd;lastIdx=i;
   }
   let bend=0,prevSign=0;                           // 변곡 후보: 굽는 방향이 바뀐 횟수
@@ -291,11 +297,88 @@ function curveFeatures(s){
   return {bbox,axis,monotoneX,turns,bendChanges:bend};
 }
 
+/* 축 두 획에서 좌표계를 정한다 — 원점(픽셀)과 한 칸 크기.
+   눈금 표시는 손그림에 거의 없으므로, 곡선이 대략 ±4칸에 담기도록 한 칸을 잡는다.
+   이걸 코드가 계산해 줘야 AI가 픽셀값을 그대로 뱉지 않는다(실측: 프롬프트로만 시키면 계속 픽셀로 냈다). */
+function frameFromAxes(feats){
+  const hi=feats.findIndex(f=>f&&f.axis==="h"), vi=feats.findIndex(f=>f&&f.axis==="v");
+  if(hi<0||vi<0)return null;
+  const hb=feats[hi].bbox, vb=feats[vi].bbox;
+  const ox=(vb[0]+vb[2])/2, oy=(hb[1]+hb[3])/2;   // 세로축의 x, 가로축의 y = 원점
+  let maxr=0;
+  feats.forEach((f,i)=>{
+    if(!f||i===hi||i===vi)return;
+    maxr=Math.max(maxr,Math.abs(f.bbox[0]-ox),Math.abs(f.bbox[2]-ox),
+                       Math.abs(f.bbox[1]-oy),Math.abs(f.bbox[3]-oy));
+  });
+  const unit=maxr>20?maxr/4:50;
+  return {origin:[Math.round(ox),Math.round(oy)],unit:Math.round(unit)};
+}
+
+/* 점열에 deg차 다항식 최소제곱 피팅 (정규방정식 + 가우스 소거).
+   AI에게 "차수를 세어 계수를 맞춰라"라고 시키면 부호를 자주 뒤집는다 — 코드가 구해서 넘긴다. */
+function fitPolynomial(pts, deg){
+  const n=deg+1;
+  if(!pts||pts.length<n)return null;
+  const A=Array.from({length:n},()=>new Array(n+1).fill(0));
+  for(const [x,y] of pts){
+    const pw=new Array(2*deg+1);pw[0]=1;
+    for(let k=1;k<=2*deg;k++)pw[k]=pw[k-1]*x;
+    for(let i=0;i<n;i++){
+      for(let j=0;j<n;j++)A[i][j]+=pw[i+j];
+      A[i][n]+=pw[i]*y;
+    }
+  }
+  for(let c=0;c<n;c++){                       // 부분 피벗 가우스 소거
+    let piv=c;
+    for(let r=c+1;r<n;r++)if(Math.abs(A[r][c])>Math.abs(A[piv][c]))piv=r;
+    if(Math.abs(A[piv][c])<1e-12)return null;
+    [A[c],A[piv]]=[A[piv],A[c]];
+    for(let r=0;r<n;r++){
+      if(r===c)continue;
+      const f=A[r][c]/A[c][c];
+      for(let k=c;k<=n;k++)A[r][k]-=f*A[c][k];
+    }
+  }
+  return A.map((row,i)=>row[n]/A[i][i]);      // [a0, a1, …, adeg]
+}
+// 계수 → expr 문자열 (렌더러가 파싱할 수 있는 형태)
+function polyExpr(co,{eps=0.05}={}){
+  const t=[];
+  for(let k=co.length-1;k>=0;k--){
+    let c=co[k];
+    if(Math.abs(c)<eps)continue;
+    c=+c.toFixed(2);
+    const mag=Math.abs(c)===1&&k>0?"":String(Math.abs(c));
+    const v=k===0?"":(k===1?"x":"x^"+k);
+    t.push((c<0?"-":t.length?"+":"")+mag+v);
+  }
+  return t.length?t.join(""):"0";
+}
+// 획 하나 → 복원 후보식. 차수는 극값 개수로 정한다(0→1차, 1→2차, 2→3차)
+function fitCurveExpr(mathPts, turnCount){
+  const deg=Math.min(3,Math.max(1,(turnCount|0)+1));
+  const co=fitPolynomial(mathPts,deg);
+  if(!co)return null;
+  // 잔차(rms) — 크면 다항식이 아닐 수 있으니 AI가 참고만 하도록 함께 준다
+  let se=0;
+  for(const [x,y] of mathPts){
+    let v=0,p=1;
+    for(let k=0;k<co.length;k++){v+=co[k]*p;p*=x;}
+    se+=(v-y)*(v-y);
+  }
+  return {degree:deg, expr:polyExpr(co), rms:+Math.sqrt(se/mathPts.length).toFixed(3)};
+}
+
 function strokeSummary(strokes){
   const all=strokes.flat();
   const h=hull(all).map(p=>[Math.round(p[0]),Math.round(p[1])]);
   const {area}=h.length>=3?bestTriangle(h):{area:0};
   const feats=strokes.map(curveFeatures);
+  const frame=frameFromAxes(feats);
+  // 픽셀 → 수학 좌표 (원점 기준, y는 위가 +)
+  const toMath=(p)=>[+((p[0]-frame.origin[0])/frame.unit).toFixed(2),
+                     +((frame.origin[1]-p[1])/frame.unit).toFixed(2)];
   return JSON.stringify({
     strokeCount:strokes.length,
     strokes:strokes.map((s,i)=>({
@@ -303,11 +386,20 @@ function strokeSummary(strokes){
       simplified:rdp(s,6).map(p=>[Math.round(p[0]),Math.round(p[1])]),
       straight:isStraight(s),
       ...(feats[i]||{}),
+      // frame이 있으면 수학 좌표 + 코드가 최소제곱으로 구한 후보식까지 준다
+      ...(frame?(()=>{
+        const mp=rdp(s,6).map(toMath);
+        const isAxis=feats[i]&&feats[i].axis;
+        return {math:mp,
+          mathTurns:(feats[i]?.turns||[]).map(t=>({at:toMath(t.at),kind:t.kind})),
+          ...(isAxis?{}:{fit:fitCurveExpr(mp,(feats[i]?.turns||[]).length)})};
+      })():{}),
     })),
     convexHull:h,
     maxTriangleArea:Math.round(area||0),
     // 축으로 보이는 획이 있으면 원점·눈금을 잡을 근거가 된다(없으면 -1)
     axes:{h:feats.findIndex(f=>f&&f.axis==="h"),v:feats.findIndex(f=>f&&f.axis==="v")},
+    frame,   // null이면 축을 못 찾은 것 — 이때만 AI가 좌표계를 스스로 정한다
   });
 }
 
@@ -317,11 +409,20 @@ async function recognizeAI(strokes, pngBase64, opts={}, signal){
     "지오메트리 요약의 좌표(픽셀, y는 아래로 증가)를 근거로 하되 손떨림은 정규화하고, 실제로 그려진 요소만 옮겨. "+
     "view는 그림 전체가 들어가게 잡아. 반드시 JSON만 출력해(코드블록·설명 금지).\n"+
     "[함수 그래프를 그린 경우 — 순서대로]\n"+
-    "① 요약의 axes에서 가로축(h)·세로축(v) 획을 먼저 찾아 두 축이 만나는 곳을 원점으로 잡고, 눈금 한 칸의 픽셀 크기를 정해라. "+
-    "축을 안 그렸으면 그림이 자연스럽게 담기도록 view를 정하고 그 기준으로 좌표를 환산해라.\n"+
+    "★ 좌표계: 요약에 frame이 있으면 각 획의 math(그리고 mathTurns)가 이미 수학 좌표로 환산된 값이다. "+
+    "그 값만 쓰고 simplified(픽셀)는 참고만 해라. frame이 null일 때만 네가 원점·한 칸을 정해 환산해라. "+
+    "최종 JSON의 view·domain·at·center·from·to는 전부 수학 좌표여야 한다 — 픽셀값(세 자리 수)이 남아 있으면 틀린 것이다.\n"+
     "② 곡선 획은 반드시 plot의 expr로 복원해라(점열을 segment로 흉내 내지 마라). "+
-    "차수는 극값 개수로 판단한다 — turns 0개=단조(일차 등) / 1개=이차 / 2개=삼차. bendChanges가 1 이상이면 변곡이 있는 삼차 이상이다.\n"+
+    "★ 획에 fit이 있으면 그건 코드가 최소제곱으로 이미 구한 식이다(fit.expr, fit.degree, fit.rms). "+
+    "그 식을 그대로 써라 — 차수도 부호도 계수도 네가 다시 추정하지 마라. "+
+    "계수를 보기 좋게 다듬는 것만 허용한다(1.04x^3-3.07x → x^3-3x 처럼, 0.1 이내 반올림이고 모양이 안 바뀔 때만). "+
+    "fit.rms가 0.3보다 크면 다항식이 아닐 수 있으니 그때만 모양을 보고 직접 판단해라.\n"+
+    "fit이 없을 때만 극값 개수로 차수를 정해라 — turns 0개=단조 / 1개=이차 / 2개=삼차.\n"+
     "③ 극값의 위치·y값과 x축을 지나는 지점이 학생 그림과 최대한 맞도록 계수를 정해라. 정확히 안 맞으면 모양(극값 개수·오목볼록·절편 부호)이 같은 쪽을 택해라.\n"+
+    "★ 부호 규칙(자주 뒤집는다 — 반드시 지켜라). mathTurns는 왼쪽부터 순서대로이고 kind는 수학 좌표 기준이다. "+
+    "삼차: 왼쪽 극값이 max(극대)면 최고차항 계수는 양수, min(극소)면 음수다. "+
+    "이차: 극값이 min이면 계수 양수(아래로 볼록), max면 음수. "+
+    "식을 세운 뒤 그 x에서 실제로 극대/극소가 맞는지 미분해서 검산하고, 어긋나면 부호를 뒤집어라.\n"+
     "④ 곡선이 둘 이상이면 각각 다른 id를 주고, 교점 좌표는 직접 쓰지 말고 intersections 스텝으로 계산시켜라.\n"+
     "⑤ 학생이 실제로 안 그린 축·눈금·라벨을 지어내 넣지 마라.\n"+SCENE_SCHEMA_PROMPT;
   const blocks=[];

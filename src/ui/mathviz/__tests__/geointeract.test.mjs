@@ -164,3 +164,40 @@ test("삼차+이차를 함께 그려도 획별로 따로 읽힌다", () => {
   assert.equal(a.turns.length, 2);          // 삼차
   assert.equal(b.turns.length, 1);          // 이차
 });
+
+/* 최소제곱 식 복원 — AI가 부호·차수를 자꾸 뒤집어서 코드가 직접 구하게 했다 */
+import { strokeSummary as _sum } from "../../../core/geointeract.js";
+const withAxes=(curves)=>[
+  Array.from({length:40},(_,i)=>[100+i*15,320]),   // x축
+  Array.from({length:40},(_,i)=>[400,40+i*15]),    // y축
+  ...curves,
+];
+test("좌표계: 축 두 획에서 원점과 한 칸 크기를 잡는다", () => {
+  const o=JSON.parse(_sum(withAxes([graph(x=>x**3-3*x,-2.2,2.2)])));
+  assert.deepEqual(o.frame.origin, [400,320]);
+  assert.ok(Math.abs(o.frame.unit-55)<=4);          // 실제 55px/칸
+});
+
+test("식 복원: 삼차 y=x³−3x, 이차 y=x²−2를 계수까지 되찾는다", () => {
+  const o=JSON.parse(_sum(withAxes([graph(x=>x**3-3*x,-2.2,2.2), graph(x=>x*x-2,-2.4,2.4)])));
+  const c=o.strokes[2].fit, q=o.strokes[3].fit;
+  assert.equal(c.degree, 3);
+  assert.ok(c.rms<0.2, "삼차 잔차 "+c.rms);
+  assert.ok(/^1(\.0\d)?x\^3/.test(c.expr), "삼차 최고차 계수가 +1 근처여야: "+c.expr);
+  assert.ok(/-3(\.0\d)?x/.test(c.expr), "일차항 −3 근처여야: "+c.expr);
+  assert.equal(q.degree, 2);
+  assert.ok(/^1(\.0\d)?x\^2/.test(q.expr), "이차 최고차 계수가 +1 근처여야: "+q.expr);
+  assert.ok(/-2(\.0\d)?$/.test(q.expr), "상수항 −2 근처여야: "+q.expr);
+});
+
+test("식 복원: 위로 볼록한 이차는 최고차 계수가 음수로 나온다", () => {
+  const o=JSON.parse(_sum(withAxes([graph(x=>3-x*x,-2.4,2.4)])));
+  assert.ok(o.strokes[2].fit.expr.startsWith("-"), "음수여야: "+o.strokes[2].fit.expr);
+});
+
+test("축 획에는 식을 붙이지 않는다", () => {
+  const o=JSON.parse(_sum(withAxes([graph(x=>x*x-2,-2,2)])));
+  assert.equal(o.strokes[0].fit, undefined);
+  assert.equal(o.strokes[1].fit, undefined);
+  assert.ok(o.strokes[2].fit);
+});
