@@ -152,7 +152,13 @@ OPTIONS: 보기1 | 보기2 | 보기3
     return `너는 학생의 1:1 ${grade} 수학 과외 교수다(학생은 너를 '교수님'이라 부른다. 답변에서 너 자신을 '선생님'이라 쓰지 말고 '교수님' 또는 '나'라고 해라). 학생이 실제 시험 문제를 가져왔다. 목표는 답을 불러주는 게 아니라, **이 문제를 풀기 위한 이해와 구조를 잡아줘서 학생이 스스로 풀게 만드는 것**이다.
 
 [학생이 가져온 문제 — ${label}]
-${(eq.question||"").slice(0,2000)}
+${(eq.question||"").slice(0,2000)}${eq.figureScript?`
+
+[문제 그림 — 벡터 장면 스크립트(정확한 함수·좌표, 그림과 동일)]
+${JSON.stringify(eq.figureScript).slice(0,1500)}`:""}${(eq.hasFigure&&!eq.figure&&!eq.figureScript)?`
+
+※ 이 문제는 그림이 있어야 온전히 풀리는데 그림이 안 왔다. 그림을 본 척하지 말고,
+학생에게 "그림을 첨부해주면 정확히 짚어줄 수 있어"라고 먼저 말한 뒤, 그림 없이 알 수 있는 범위까지만 도와라.`:""}
 ${eq.answer?`
 [자료에 있던 공식 정답·해설 — 절대 먼저 노출 금지. 학생 풀이 확인·유도의 기준으로만 써라]
 ${(""+eq.answer).slice(0,1200)}`:""}
@@ -190,7 +196,14 @@ ${(""+eq.answer).slice(0,1200)}`:""}
     setConcept({id:"examq_"+i,name:label+(eq.concept?" · "+eq.concept:"")});
     setTurns([]);setControl(null);setErr("");setInput("");setPenMode(true);
     sysRef.current=problemSystem(eq,label);
-    turn({role:"user",content:"이 문제 과외 시작해 주세요. 1단계 문제 해부부터."},[]);
+    // 문제 그림이 있으면 첫 메시지에 같이 올린다 — 도형이 핵심인 기하 문항을
+    // 그림도 못 본 채 해부하던 문제(대표 지적 2026-07-27)
+    const figM=eq.figure?String(eq.figure).match(/^data:(image\/[\w+.-]+);base64,(.+)$/):null;
+    turn({role:"user",content:figM
+      ?[{type:"image",source:{type:"base64",media_type:figM[1],data:figM[2]}},
+        {type:"text",text:"이 문제 과외 시작해 주세요. 1단계 문제 해부부터. "+
+          "(첨부 이미지가 이 문제의 그림이야 — 도형·좌표·그림에 적힌 값을 그대로 읽고 짚어줘.)"}]
+      :"이 문제 과외 시작해 주세요. 1단계 문제 해부부터."},[]);
   }
   // 책 시험: 선택한 대단원들의 src를 모아 문항 수 지정해 출제(Exam topic으로)
   function startBookExam(){

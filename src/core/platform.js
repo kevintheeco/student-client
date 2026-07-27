@@ -161,7 +161,9 @@ const defaultSubjects=()=>LS.get(SUBJS_KEY)||[
 ];
 
 /* ── API 설정 (initStorage 후 loadCFG로 채움) ── */
-const CFG={key:"",model:"claude-sonnet-4-6",qmodel:"claude-haiku-4-5-20251001",geminiKey:"",lang:"ko"};
+// langLocked: 이 판은 언어를 못 바꾼다(한국 중·고등 = 무조건 한국어, 대표 지시 2026-07-27).
+// 영어 자료를 넣어도 "영어로 공부할래?"를 묻지 않는다 — 수학 사진은 기호·용어 탓에 영어로 오판되기 쉽다.
+const CFG={key:"",model:"claude-sonnet-4-6",qmodel:"claude-haiku-4-5-20251001",geminiKey:"",lang:"ko",langLocked:false};
 function loadCFG(){
   CFG.key=LS.get("ng:key")||"";
   CFG.model=LS.get("ng:model")||"claude-sonnet-4-6";

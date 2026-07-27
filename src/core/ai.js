@@ -141,7 +141,15 @@ async function callProxyClaude(system,userContent,wantJson,opts={},signal){
   return parseJsonLoose(clean.slice(s,e>s?e+1:clean.length));
 }
 async function callAI(system,userContent,wantJson,opts={},signal){
-  if(opts.lang==="en")system=
+  // 언어 강제는 양쪽 다 건다. 예전엔 영어일 때만 걸어서, 한국어인데도 자료에 영어가
+  // 섞이면(수학은 기호·용어가 영어다) 소제목·해설이 영어로 표류했다 — 중·고등은 무조건 한국어(대표 지시).
+  const _lang=opts.lang||CFG.lang||"ko";
+  if(_lang!=="en")system=
+    "한국어로 답해. 자료에 영어가 섞여 있어도 제목·소제목·설명·해설·피드백·표 항목·그래프 라벨은 전부 한국어로 써라. "
+    +"다음만 원문 그대로 둔다: ①JSON 키 이름 ②아래 출력 형식이 지정한 고정 토큰(recall/understand/apply, correct/partial/incorrect 등) "
+    +"③수식·기호·변수명 ④정리·인명 같은 고유명사(예: Cauchy-Schwarz). 그 밖의 서술 문장은 예외 없이 한국어다.\n\n"
+    +system;
+  if(_lang==="en")system=
     "WRITE YOUR ENTIRE RESPONSE IN ENGLISH. Even though the instructions below and the study material may be in Korean, every sentence you output — questions, feedback, explanations, hints, model answers, table cells, graph labels — MUST be in natural English. Translate ideas from Korean source material into English; never reply in Korean prose. The ONLY exception: if a strict output format below lists fixed Korean tokens for the fields QTYPE / GAP_TYPE / DEPTH / VERDICT, keep those exact tokens (recall/understand/apply; 개념누락/이해얕음/핵심비껴감/표현부족/갭없음; 암기 수준/이해 수준/설명가능 수준/응용가능 수준; correct/partial/incorrect). Everything else = English.\n\n"
     +system
     +"\n\n[REMINDER: Respond in ENGLISH only. Do not drift back to Korean even if the source is Korean.]";
@@ -415,12 +423,28 @@ async function extractAnswerKey(fileBlocks){
 
 // AI 풀이 초안: 정답 없는 기출을 풀어 정답·해설 초안 생성 — 정확도는 높지만 100%가 아니므로
 // 반드시 '초안' 표시와 함께 저장하고, 공식 정답 대조(사람 검수)를 거쳐야 출제에 쓰인다.
+/* 기출 문항 풀이. 그림이 붙어 있으면 반드시 함께 넘긴다 —
+   예전엔 question 텍스트만 보내서, 도형이 핵심인 기하 문항을 그림도 못 본 채 풀었다. */
 async function solveBankItem(q){
+  const blocks=[];
+  const figM=q.figure?String(q.figure).match(/^data:(image\/[\w+.-]+);base64,(.+)$/):null;
+  if(figM)blocks.push({type:"image",source:{type:"base64",media_type:figM[1],data:figM[2]}});
+  const parts=["[문제]\n"+q.question];
+  if(Array.isArray(q.choices)&&q.choices.length)parts.push("[보기]\n"+q.choices.join("\n"));
+  if(figM)parts.push("※ 첫 번째 이미지가 이 문제의 그림이야. 도형·좌표·그림에 적힌 값을 그대로 읽어서 풀어라.");
+  // 벡터 그림이 있으면 원문도 — 래스터보다 정확한 함수식·좌표가 풀이 근거가 된다(채점 로직과 동일)
+  if(q.figureScript)parts.push("[문제 그림 — 벡터 장면 스크립트(정확한 함수·좌표, 그림과 동일)]\n"+JSON.stringify(q.figureScript));
+  if(!figM&&!q.figureScript&&q.hasFigure)
+    parts.push('※ 이 문제는 그림이 있어야 풀 수 있는데 그림이 안 왔다. 추측으로 답을 지어내지 마라. '+
+      'answer를 빈 문자열로 두고 explanation에 "그림이 없어 풀 수 없음 — 문항에 그림을 첨부해줘"라고만 써라.');
+  parts.push('JSON만 출력: {"answer":"최종 정답(객관식은 ①~⑤ 기호로)","explanation":"풀이 과정 요약(핵심 단계 위주)"}');
+  blocks.push({type:"text",text:parts.join("\n\n")});
   const r=await callAI(
-    "너는 대한민국 중·고등 수학 만점 강사야. 아래 문제를 정확히 풀어. 차근차근 풀고 반드시 검산까지 마친 뒤 최종 정답을 확정해. 수식은 LaTeX($...$).",
-    "[문제]\n"+q.question+(Array.isArray(q.choices)&&q.choices.length?"\n[보기]\n"+q.choices.join("\n"):"")+
-    '\n\nJSON만 출력: {"answer":"최종 정답(객관식은 ①~⑤ 기호로)","explanation":"풀이 과정 요약(핵심 단계 위주)"}',
-    true,{maxTok:2500});
+    "너는 대한민국 중·고등 수학 만점 강사야. 아래 문제를 정확히 풀어. 차근차근 풀고 반드시 검산까지 마친 뒤 최종 정답을 확정해. 수식은 LaTeX($...$).\n"+
+    "난도가 높은 문항(수능 4점·킬러)일수록 서두르지 마라. 주어진 조건을 하나씩 번호를 붙여 해석하고, "+
+    "풀이를 끝낸 뒤 '안 쓴 조건이 있는지' 반드시 되짚어라 — 남는 조건이 있으면 접근이 틀린 것이다. "+
+    "답이 안 떨어지면 억지로 맞추지 말고 막힌 지점을 explanation에 정직하게 적어라.",
+    blocks,true,{maxTok:4000});
   return r&&r.answer?{answer:String(r.answer),explanation:String(r.explanation||"")}:null;
 }
 

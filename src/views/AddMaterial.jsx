@@ -143,8 +143,10 @@ function AddMaterial({edition="general",subjects,onSave,onDone,onCancel}){
     if(fileErrMsg)setErr(tr("⚠️ 일부 파일 오류: ","⚠️ Some files failed: ")+fileErrMsg+tr("나머지 자료로 계속 진행할게.","Continuing with the rest."));
 
     // ── 앱이 한국어인데 영어 자료면: 이 덱을 어느 언어로 공부할지 물어봄 ──
+    // 단, 중·고등(langLocked)은 묻지 않는다 — 수학 사진은 수식·기호 탓에 영어로 오판되기 쉬워
+    // 학생이 무심코 [확인]을 누르면 소제목·해설이 영어로 나가 버렸다(대표 지시 2026-07-27).
     let deckLang=CFG.lang;
-    if(CFG.lang==="ko"&&detectLang(fullMaterial)==="en"){
+    if(!CFG.langLocked&&CFG.lang==="ko"&&detectLang(fullMaterial)==="en"){
       deckLang=confirm("이 자료는 영어로 되어 있네! 이 자료를 영어로 공부할래?\n\n[확인] = 영어로 (문제·해설·채점 영어)\n[취소] = 한국어로")?"en":"ko";
     }
 

@@ -20,7 +20,8 @@ function App({edition="general"}){
   // 언어 정책 (대표 확정 2026-07-16): 한국수학(#student)=무조건 한국어 /
   // 미국수학(#us)=전용 설정 ng:lang:us(기본 영어, 설정에서 한·영 선택) / 범용=기존 설정 따름
   useEffect(()=>{
-    if(edition==="student"){CFG.lang="ko";return;}
+    if(edition==="student"){CFG.lang="ko";CFG.langLocked=true;return;}   // 중·고등은 어떤 자료를 넣어도 한국어
+    CFG.langLocked=false;
     if(edition==="us"){CFG.lang=LS.get("ng:lang:us")==="ko"?"ko":"en";return;}
     let stored=LS.get("ng:lang")||"ko";
     // 자가치유: 예전 버그가 #us 방문 시 'en'을 저장해버렸음 — 설정에서 직접 고른 적 없는 en은 ko로 복구
