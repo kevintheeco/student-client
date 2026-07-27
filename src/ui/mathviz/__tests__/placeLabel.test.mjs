@@ -38,3 +38,17 @@ test("estimateLabelBox: 한글은 전각(1.0em), 라틴·숫자는 0.62em", () =
   assert.ok(Math.abs(en.w-15*0.62*2)<1e-9);
   assert.ok(ko.h>15);
 });
+
+test("bounds: 판 밖으로 나갈 후보는 거르고, 겹침을 못 피하면 적어도 판 안에 둔다", () => {
+  // 왼쪽 위 모서리에 붙은 점 — UL/L/U 방향은 전부 판 밖이라 골라선 안 된다
+  const p=placeLabel({anchor:[6,6],w:80,h:17,obstacles:[],unit:60,bounds:{W:520,H:420}});
+  assert.ok(p.x>=0 && p.y>=0 && p.x+80<=520 && p.y+17<=420);
+  // 사방이 장애물이어도 판 밖으로는 안 나간다
+  const wall=[];
+  for(let x=0;x<=520;x+=6)for(let y=0;y<=420;y+=6)wall.push([x,y]);
+  const q=placeLabel({anchor:[510,410],w:80,h:17,obstacles:wall,unit:60,bounds:{W:520,H:420}});
+  assert.ok(q.x>=0 && q.y>=0 && q.x+80<=520 && q.y+17<=420);
+  // bounds 미지정이면 종전대로 (경계 밖도 허용)
+  const r=placeLabel({anchor:[6,6],w:80,h:17,obstacles:[],unit:60});
+  assert.equal(r.dir, "UR");
+});

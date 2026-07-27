@@ -34,17 +34,36 @@ function clearOf(x, y, w, h, obstacles, marginPx){
   return true;
 }
 
+// 라벨 박스가 그림판 안에 온전히 들어오는지 (bounds 미지정이면 항상 통과 — 기존 호출부 동작 불변)
+function insideBounds(x, y, w, h, bounds){
+  if(!bounds) return true;
+  return x>=0 && y>=0 && x+w<=bounds.W && y+h<=bounds.H;
+}
+
 // anchor: 라벨을 붙일 점 [px,py] / unit: 수학 1단위당 픽셀 수 (buff·margin 환산용)
+// bounds: {W,H} 그림판 크기 — 주면 판 밖으로 나가는 후보를 먼저 거른다(경계 근처 라벨 잘림 방지)
 // 반환: {x, y, dir} — 라벨 박스의 좌상단 픽셀 좌표
-function placeLabel({anchor, w, h, obstacles=[], unit=60,
+function placeLabel({anchor, w, h, obstacles=[], unit=60, bounds=null,
                      buff0=0.13, step=0.08, maxBuff=0.65, margin=0.05}){
   const marginPx=margin*unit;
   for(let b=buff0; b<=maxBuff+1e-9; b+=step){
     const bPx=b*unit;
     for(const d of DIRS){
       const [x,y]=d.fx(anchor,bPx,w,h);
-      if(clearOf(x,y,w,h,obstacles,marginPx)) return {x,y,dir:d.id};
+      if(insideBounds(x,y,w,h,bounds)&&clearOf(x,y,w,h,obstacles,marginPx)) return {x,y,dir:d.id};
     }
+  }
+  // 겹침을 피할 자리가 없으면 — 적어도 판 안에는 있는 자리로 (겹쳐도 잘리는 것보단 낫다)
+  if(bounds){
+    for(let b=buff0; b<=maxBuff+1e-9; b+=step){
+      for(const d of DIRS){
+        const [x,y]=d.fx(anchor,b*unit,w,h);
+        if(insideBounds(x,y,w,h,bounds)) return {x,y,dir:d.id};
+      }
+    }
+    const [x,y]=DIRS[0].fx(anchor,buff0*unit,w,h);   // 그래도 없으면 판 안으로 밀어 넣는다
+    return {x:Math.min(Math.max(0,x),Math.max(0,bounds.W-w)),
+            y:Math.min(Math.max(0,y),Math.max(0,bounds.H-h)), dir:"clamp"};
   }
   const [x,y]=DIRS[0].fx(anchor,buff0*unit,w,h);   // 전부 실패 시 UR 폴백
   return {x,y,dir:"UR"};

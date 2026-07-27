@@ -212,6 +212,70 @@ const DEMO_TRIG={
   ],
 };
 
+/* ⑪ 기하 — 포물선의 정의(초점거리 = 준선거리). 초점은 conic이 계산한다 */
+const _P11=[3, 2*Math.sqrt(6)];
+const DEMO_PARABOLA={
+  version:1, theme:"geometry",
+  view:{ x:[-3.6,8.2], y:[-7.1,7.1], equal:true },
+  steps:[
+    { type:"axes", ticks:2 },
+    { type:"conic", kind:"parabola", p:2, show:["foci","vertices"] },
+    { type:"formula", tex:"y^2=8x=4\\cdot 2\\cdot x\\ \\Rightarrow\\ p=2", box:true },
+    { type:"asymptote", axis:"v", at:-2, label:"준선 x=-2" },
+    { type:"point", at:_P11, label:"P" },
+    { type:"segment", from:_P11, to:[2,0], color:"chalk", label:"5" },
+    { type:"segment", from:_P11, to:[-2,_P11[1]], color:"fix", dash:true, label:"5" },
+    { type:"lines", tex:["포물선\\ 위의\\ 점은\\ 초점과\\ 준선에서\\ 같은\\ 거리",
+      "\\overline{PF}=x_P-(-2)=x_P+2"], mutedExceptLast:true },
+    { type:"formula", tex:"x_P+2=5\\ \\Rightarrow\\ x_P=3", box:true },
+    { type:"chip", text:"포물선의 정의" },
+    { type:"pill", text:"초점까지 재지 말고 준선까지 재면 그냥 x좌표다" },
+  ],
+};
+
+/* ⑫ 미적분 — 곡선과 직선 사이 넓이. 교점(±√5)은 스크립트에 없다 */
+const DEMO_AREA={
+  version:1, theme:"algebra",
+  view:{ x:[-3.6,3.6], y:[-4.4,4.4], equal:true },
+  steps:[
+    { type:"axes", ticks:1 },
+    { type:"plot", id:"f", expr:"x^3-4x", domain:[-2.5,2.5], color:"accent" },
+    { type:"plot", id:"g", expr:"x", domain:[-2.7,2.7], color:"chalk" },
+    { type:"intersections", of:["f","g"] },
+    { type:"area", between:["f","g"], range:"auto-intersections" },
+    { type:"lines", tex:["x^3-4x=x\\ \\Rightarrow\\ x(x^2-5)=0","x=0,\\ \\pm\\sqrt5"],
+      mutedExceptLast:true },
+    { type:"chip", text:"교점 = 적분 한계" },
+    { type:"lines", tex:["원점\\ 대칭이라\\ 한쪽만\\ 재서\\ 두\\ 배",
+      "S=2\\int_0^{\\sqrt5}\\!\\{x-(x^3-4x)\\}dx=2\\int_0^{\\sqrt5}\\!(5x-x^3)dx"],
+      mutedExceptLast:true },
+    { type:"formula", tex:"S=2\\Big[\\tfrac52x^2-\\tfrac14x^4\\Big]_0^{\\sqrt5}=\\tfrac{25}{4}", box:true },
+    { type:"pill", text:"교점부터 잡고, 대칭이면 반만 재라" },
+  ],
+};
+
+/* ⑬ 기하 — 내적으로 사이각을 얻어 합벡터의 크기를 구한다 */
+const _B13=[1, Math.sqrt(3)];
+const DEMO_VECSUM={
+  version:1, theme:"sequence",
+  view:{ x:[-0.7,5.2], y:[-1,3.4], equal:true },
+  steps:[
+    { type:"vector", from:[0,0], to:[3,0], label:"\\vec{a}", color:"accent" },
+    { type:"vector", from:[0,0], to:_B13, label:"\\vec{b}", color:"chalk" },
+    { type:"angle", at:[0,0], from:[3,0], to:_B13, label:"θ" },
+    { type:"lines", tex:["\\vec a\\cdot\\vec b=|\\vec a||\\vec b|\\cos\\theta=3\\cdot2\\cos\\theta=3",
+      "\\cos\\theta=\\tfrac12\\ \\Rightarrow\\ \\theta=60^\\circ"], mutedExceptLast:true },
+    { type:"segment", from:[3,0], to:[4,Math.sqrt(3)], color:"muted", dash:true },
+    { type:"segment", from:_B13, to:[4,Math.sqrt(3)], color:"muted", dash:true },
+    { type:"vector", from:[0,0], to:[4,Math.sqrt(3)], label:"\\vec{a}+\\vec{b}", color:"point" },
+    { type:"lines", tex:["|\\vec a+\\vec b|^2=|\\vec a|^2+2\\,\\vec a\\cdot\\vec b+|\\vec b|^2",
+      "=9+6+4=19"], mutedExceptLast:true },
+    { type:"formula", tex:"|\\vec a+\\vec b|=\\sqrt{19}", box:true },
+    { type:"chip", text:"내적 = 사이각 정보" },
+    { type:"pill", text:"크기는 제곱해서 구한다 — 내적이 교차항으로 들어온다" },
+  ],
+};
+
 const DEMOS=[
   { key:"tri",  name:"① 삼각형 넓이",     script:DEMO_TRIANGLE },
   { key:"log",  name:"② 지수·로그 점근선", script:DEMO_EXPLOG },
@@ -237,6 +301,15 @@ const SOLVES=[
   { key:"trg", name:"삼각함수 주기", badge:"수학Ⅰ",
     q:"함수 $y=2\\sin 2x+1$의 주기와 최댓값·최솟값을 구하시오.",
     script:DEMO_TRIG },
+  { key:"par", name:"포물선 준선",   badge:"기하",
+    q:"포물선 $y^2=8x$ 위의 점 $P$에서 초점 $F$까지의 거리가 $5$일 때, 점 $P$의 $x$좌표를 구하시오.",
+    script:DEMO_PARABOLA },
+  { key:"are", name:"곡선 사이 넓이", badge:"미적분",
+    q:"곡선 $y=x^3-4x$와 직선 $y=x$로 둘러싸인 부분의 넓이를 구하시오.",
+    script:DEMO_AREA },
+  { key:"vec", name:"벡터의 크기",   badge:"기하",
+    q:"$|\\vec a|=3$, $|\\vec b|=2$이고 $\\vec a\\cdot\\vec b=3$일 때, $|\\vec a+\\vec b|$의 값을 구하시오.",
+    script:DEMO_VECSUM },
 ];
 
 function VizDemo(){

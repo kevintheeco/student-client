@@ -79,7 +79,7 @@ function compileScript(script, theme){
   const addLabelNear=(step,anchorPx,labelText,color,fontSize=13.5)=>{
     const plain=detex(labelText);
     const {w,h}=estimateLabelBox(plain,fontSize);
-    const pos=placeLabel({anchor:anchorPx,w,h,obstacles,unit:m.unit});
+    const pos=placeLabel({anchor:anchorPx,w,h,obstacles,unit:m.unit,bounds:{W:m.W,H:m.H}});
     items.push({step,zone:"svg",kind:"label",at:[pos.x,pos.y],text:labelText,color,fontSize});
     obstacles.push([pos.x,pos.y],[pos.x+w,pos.y],[pos.x,pos.y+h],[pos.x+w,pos.y+h],[pos.x+w/2,pos.y+h/2]);
   };
@@ -145,7 +145,7 @@ function compileScript(script, theme){
           const anchor=s.axis==="v"?m.toPx(s.at,vy0+(vy1-vy0)*0.12):m.toPx(vx0+(vx1-vx0)*0.1,s.at);
           const plain=detex(s.label);
           const {w,h}=estimateLabelBox(plain,12.5);
-          const pos=placeLabel({anchor,w,h,obstacles,unit:m.unit});
+          const pos=placeLabel({anchor,w,h,obstacles,unit:m.unit,bounds:{W:m.W,H:m.H}});
           items.push({step:i,zone:"svg",kind:"label",at:[pos.x,pos.y],text:s.label,color:t.muted,fontSize:12.5});
         }
         dur=TIMING.drawOn;break;
