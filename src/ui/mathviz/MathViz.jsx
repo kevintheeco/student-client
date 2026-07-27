@@ -409,8 +409,9 @@ function renderHtmlItem(it, idx, cur, reduced, compiled){
 
 /* ── 메인 컴포넌트 ──
    script: §2-1 장면 스크립트 JSON / theme: "dark"|"light" / controls: 스텝 제어 UI
-   autoplay: 마운트 시 자동 재생 / staticOnly: 최종 상태만(검수 미리보기용) */
-function MathViz({script, theme="light", controls=true, autoplay=true, staticOnly=false, className}){
+   autoplay: 마운트 시 자동 재생 / staticOnly: 최종 상태만(검수 미리보기용)
+   split: 왼쪽 도형·오른쪽 풀이 2단 배치 (긴 해설이 세로로 늘어지지 않게 — 좁은 화면에선 자동으로 위아래) */
+function MathViz({script, theme="light", controls=true, autoplay=true, staticOnly=false, className, split=false}){
   const reduced=usePrefersReducedMotion()||staticOnly;
   const compiled=useMemo(()=>{
     try{return compileScript(script||{},theme);}
@@ -424,7 +425,7 @@ function MathViz({script, theme="light", controls=true, autoplay=true, staticOnl
   const chips=compiled.items.filter(it=>it.zone==="html"&&it.kind==="chip"&&it.step<=cur);
   const blocks=compiled.items.filter(it=>it.zone==="html"&&it.kind!=="chip"&&it.step<=cur);
   return (
-    <div className={"mathviz theme-"+theme+(className?" "+className:"")}
+    <div className={"mathviz theme-"+theme+(split?" viz-split":"")+(className?" "+className:"")}
       style={{background:t.board,borderColor:t.grid}}>
       <svg className="mathviz-board" viewBox={`0 0 ${m.W} ${m.H}`}
         style={{background:t.bg}} role="img" aria-label="수학 그래프">

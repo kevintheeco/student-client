@@ -325,7 +325,7 @@ function VizDemo(){
   const demo=DEMOS.find(d=>d.key===tab)||SOLVES.find(d=>d.key===tab);
   const solve=SOLVES.find(d=>d.key===tab);
   return (
-    <div style={{maxWidth:640,margin:"0 auto",padding:"26px 16px 60px",
+    <div style={{maxWidth:solve?1120:640,margin:"0 auto",padding:"26px 16px 60px",
       display:"flex",flexDirection:"column",gap:16}}>
       <h1 style={{fontFamily:"'Jua',sans-serif",fontSize:22,textAlign:"center",margin:0}}>
         벡터 수학 렌더링 데모
@@ -409,7 +409,7 @@ function VizDemo(){
       {tab!=="geo"&&tab!=="mt"&&demo&&(
         <div style={{display:"flex",justifyContent:"center"}}>
           <MathViz key={demo.key+theme+runId} script={demo.script} theme={theme}
-            controls autoplay/>
+            controls autoplay split={!!solve}/>
         </div>
       )}
     </div>
